@@ -5,7 +5,9 @@ Independent mechanistic audit and drop-in reliability patches for [`google/cellg
 ## Verified Findings (Reproducible Locally in < 5 s on CPU)
 
 1. **13/13 Stage-2 `ExpressionDecoder` sign inversions (independently reproduced twice)**:
-   - Evaluated strictly inside the training distribution (`0 <= rank < n_up` at each decoder's `bn0.running_mean` and real `controls_sample.json` cells), **13/13** decoders invert `+GENE` tokens into negative residuals in the list tail and **13/13** invert `-GENE` into positive residuals.
+   - Evaluated strictly inside the training distribution (`0 <= rank < n_up`), **13/13** decoders invert `+GENE` tokens into negative residuals in the list tail and **13/13** invert `-GENE` into positive residuals.
+   - Baselines: real `controls_sample.json` cells exist only for `k562` and `tahoe`; the other 11 decoders use the control-expression mean stored in their own `bn0.running_mean`.
+   - Encoding: direction `1`/`0` and ranks from `0`, as in the shipped `reconstruct()`. Re-run on 2026-12-04 with ranks from `1`: still **13/13** in both directions, `parse` at `-1.341`.
    - Inversion begins in the **first half** of the list for `tisch` (`21.5%`), `sciplex` (`39.9%`), and `emeraldbay` (`41.1%`), reaching **`-1.339`** on `parse` (`94%` of baseline `1.430`), **`-0.615`** on `vcc`, and **`-0.445`** on `k562` real `p90`.
    - **Honest root-cause analysis**: CellGemma's asymmetric MSE loss (`alpha = 50` on magnitude overprediction, Eq. M.10) intentionally favors small tail sign flips over magnitude overshoot, and rank-monotonicity violations are negligible (max `7.18e-4`, below log1p pseudobulk noise). However, Eq. M.10 does *not* explain `-1.339` on `parse`; we identify a **reference mismatch** between the Wilcoxon DEG inclusion filter (Table M.4, vs control) and the residual sign definition (Eq. M.8, vs mean-shift baseline).
    - **OOD short-list stress test (`k562`, `n_up=50`, `z = -1.64 sigma`)**: `50/50` (`100%`) of `+GENE` tokens decode `<= 0` starting at `rank = 0` (`-0.0004` to `-0.1006`).
